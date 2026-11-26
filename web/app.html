@@ -1,0 +1,722 @@
+<title>Asistencia Gravitacional</title>
+<style>
+@font-face {
+  font-family: "B612 Mono";
+  src: url("fonts/B612Mono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "B612 Mono";
+  src: url("fonts/B612Mono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Michroma;
+  src: url("fonts/Michroma-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Consola de mision: una sola vista oscura tipo HUD. Lienzo 3D a la izquierda,
+   telemetria y graficas a la derecha, mandos en una franja inferior. */
+:root {
+  --fondo: #060708;
+  --fondo-centro: #111418;
+  --panel: #0c0e10;
+  --tinta: #e6e0d2;
+  --tinta-2: #a9a497;
+  --tenue: #5f5c56;
+  --rejilla: #202327;
+  --naranja: #e2702e;
+  --naranja-osc: #6b2f12;
+  --azul: #4f8799;
+  --azul-osc: #1b3039;
+  --f-titulo: "Michroma", "Eurostile", "Arial Black", sans-serif;
+  --f-mono: "B612 Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 40% 45%, var(--fondo-centro), var(--fondo) 70%) fixed, var(--fondo);
+  color: var(--tinta);
+  font: 12px/1.45 var(--f-mono);
+  font-variant-numeric: tabular-nums;
+}
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+/* ---------- cabecera */
+header {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--rejilla); padding-bottom: 8px; position: relative;
+}
+header::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 72px; height: 2px; background: var(--naranja); }
+h1 { font: 15px/1.2 var(--f-titulo); letter-spacing: .04em; margin: 0; text-transform: uppercase; text-wrap: balance; }
+.sub { color: var(--tinta-2); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.pestanas { margin-left: auto; display: flex; gap: 4px; }
+button, .boton {
+  font: 10.5px var(--f-titulo); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--tinta); background: var(--panel); border: 1px solid var(--tenue);
+  padding: 7px 12px; cursor: pointer; border-radius: 0;
+}
+button:hover, .boton:hover { border-color: var(--tinta-2); }
+button[aria-pressed="true"] { background: var(--naranja); color: var(--fondo); border-color: var(--naranja); }
+button:focus-visible, input:focus-visible, .boton:focus-within { outline: 1px solid var(--naranja); outline-offset: 2px; }
+/* ---------- cuerpo */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; min-height: 0; }
+.escena { position: relative; min-height: 0; min-width: 0; }
+.escena canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.escena canvas:active { cursor: grabbing; }
+.esquinas::before, .esquinas::after, .esquinas > i::before, .esquinas > i::after {
+  content: ""; position: absolute; width: 18px; height: 18px; border-color: var(--tinta-2); border-style: solid; pointer-events: none;
+}
+.esquinas::before { left: 0; top: 0; border-width: 1px 0 0 1px; }
+.esquinas::after { right: 0; top: 0; border-width: 1px 1px 0 0; }
+.esquinas > i::before { left: 0; bottom: 0; border-width: 0 0 1px 1px; }
+.esquinas > i::after { right: 0; bottom: 0; border-width: 0 1px 1px 0; }
+.etiqueta { display: flex; align-items: center; gap: 10px; font: 10.5px var(--f-titulo); text-transform: uppercase; letter-spacing: .05em; }
+.etiqueta b { background: var(--naranja); color: var(--fondo); padding: 2px 5px; font-weight: 400; }
+.etiqueta span { margin-left: auto; font: 9.5px var(--f-mono); color: var(--tenue); letter-spacing: .06em; }
+.escena .etiqueta { position: absolute; left: 26px; top: 10px; right: 26px; pointer-events: none; }
+.ayuda { position: absolute; left: 26px; bottom: 10px; color: var(--tenue); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; pointer-events: none; }
+.columna { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.bloque { display: flex; flex-direction: column; gap: 6px; }
+.bloque canvas { width: 100%; display: block; background: var(--panel); border: 1px solid var(--rejilla); }
+.tabla { display: grid; grid-template-columns: 1fr auto 52px; column-gap: 8px; row-gap: 1px; }
+.tabla dt { color: var(--tenue); font-size: 10px; letter-spacing: .05em; }
+.tabla dd { margin: 0; text-align: right; }
+.tabla .u { color: var(--tenue); font-size: 9.5px; }
+.naranja { color: var(--naranja); }
+.azul { color: var(--azul); }
+.eventos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.eventos li { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; color: var(--tinta-2); font-size: 10.5px; }
+.eventos li::before { content: ""; width: 6px; height: 6px; border: 1px solid var(--tenue); }
+.eventos li.hecho { color: var(--tinta); }
+.eventos li.hecho::before { background: var(--naranja); border-color: var(--naranja); }
+.estado { font-size: 10px; color: var(--tinta-2); text-transform: uppercase; letter-spacing: .05em; min-height: 1.4em; }
+.estado.error { color: var(--naranja); }
+/* ---------- mandos */
+footer { border-top: 1px solid var(--rejilla); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.mandos { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; }
+.grupo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.grupo > label, .grupo > .nombre { font-size: 9.5px; color: var(--tenue); text-transform: uppercase; letter-spacing: .06em; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { padding: 6px 9px; font-size: 9.5px; }
+.rango { display: flex; align-items: center; gap: 8px; }
+.rango output { min-width: 4.5em; text-align: right; color: var(--tinta); }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 160px; height: 18px; background: transparent; }
+input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--rejilla); }
+input[type="range"]::-moz-range-track { height: 2px; background: var(--rejilla); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 14px; background: var(--naranja); margin-top: -6px; border: 0; }
+input[type="range"]::-moz-range-thumb { width: 10px; height: 14px; background: var(--naranja); border: 0; border-radius: 0; }
+.linea-tiempo { display: flex; align-items: center; gap: 10px; }
+.linea-tiempo input { flex: 1; width: auto; }
+.linea-tiempo .marcas { position: relative; }
+.acciones { display: flex; gap: 6px; margin-left: auto; }
+.archivo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.nota { color: var(--tenue); font-size: 9.5px; max-width: 60ch; }
+[data-modo="sistema"] .solo-mision, [data-modo="mision"] .solo-sistema { display: none !important; }
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  .app { height: auto; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .escena { height: 62vh; min-height: 340px; }
+  .columna { overflow: visible; }
+  .acciones { margin-left: 0; }
+  input[type="range"] { width: 130px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="app" id="app" data-modo="mision">
+  <header>
+    <div>
+      <h1>Asistencia gravitacional</h1>
+      <div class="sub">Conicas empalmadas // Tema 05 // Mecanica Analitica UACH</div>
+    </div>
+    <div class="pestanas" role="group" aria-label="Vista">
+      <button id="tab-mision" aria-pressed="true">Mision</button>
+      <button id="tab-sistema" aria-pressed="false">Sistema solar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="escena esquinas" aria-label="Vista 3D"><i></i>
+      <canvas id="lienzo"></canvas>
+      <div class="etiqueta"><b>11</b><span id="tit-escena" style="margin-left:0;font:10.5px var(--f-titulo);color:var(--tinta)">VISTA HELIOCENTRICA</span><span id="info-escena">ECLIPTICA J2000 // UA</span></div>
+      <div class="ayuda">Arrastra para girar // rueda o pellizco para acercar // doble clic para reiniciar la camara</div>
+    </section>
+
+    <aside class="columna">
+      <div class="bloque solo-mision">
+        <div class="etiqueta"><b>12</b>Marco del planeta<span id="info-zoom">RADIOS</span></div>
+        <canvas id="zoom" height="200"></canvas>
+      </div>
+      <div class="bloque">
+        <div class="etiqueta"><b>13</b>Telemetria<span id="info-tel"></span></div>
+        <dl class="tabla" id="telemetria"></dl>
+        <div class="estado solo-mision" id="estado"></div>
+      </div>
+      <div class="bloque solo-mision">
+        <div class="etiqueta"><b>14</b>Energia especifica<span>MARCO SOL</span></div>
+        <canvas id="energia" height="120"></canvas>
+      </div>
+      <div class="bloque solo-mision">
+        <div class="etiqueta"><b>15</b>Eventos</div>
+        <ul class="eventos" id="eventos"></ul>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="mandos solo-mision">
+      <div class="grupo"><span class="nombre">Destino</span><div class="seg" id="destinos" role="group" aria-label="Destino"></div></div>
+      <div class="grupo"><label for="rp">Periapsis</label><div class="rango"><input id="rp" type="range" min="1" max="40" step="0.5" value="10"><output id="rp-v">10.0 R</output></div></div>
+      <div class="grupo"><span class="nombre">Paso</span><div class="seg" role="group" aria-label="Lado del paso"><button id="lado-fuera" aria-pressed="true">Por fuera</button><button id="lado-dentro" aria-pressed="false">Por dentro</button></div></div>
+      <div class="grupo"><label for="anio">Salida desde</label><div class="rango"><input id="anio" type="range" min="2026" max="2045" step="1" value="2026"><output id="anio-v">2026</output></div></div>
+      <div class="acciones">
+        <button id="simular">Simular</button>
+      </div>
+    </div>
+    <div class="mandos solo-sistema">
+      <div class="grupo"><span class="nombre">Encuadre</span><div class="seg" role="group" aria-label="Encuadre"><button id="enc-int" aria-pressed="false">Interior</button><button id="enc-ext" aria-pressed="true">Completo</button></div></div>
+      <div class="grupo"><label for="zexa">Escala Z</label><div class="rango"><input id="zexa" type="range" min="1" max="10" step="1" value="1"><output id="zexa-v">x1</output></div></div>
+      <div class="grupo"><span class="nombre">Datos</span>
+        <div class="seg">
+          <label class="boton archivo" for="csv">Cargar CSV de Horizons<input id="csv" type="file" accept=".csv" multiple></label>
+          <button id="usar-medios">Elementos medios</button>
+        </div>
+      </div>
+      <p class="nota" id="nota-datos">Genera los CSV con descargar_horizons.py (vectores_&lt;planeta&gt;.csv y mision_&lt;nombre&gt;_helio.csv) y arrastralos aqui o usa el boton.</p>
+    </div>
+    <div class="mandos">
+      <div class="grupo"><label for="vel">Velocidad</label><div class="rango"><input id="vel" type="range" min="0.25" max="4" step="0.25" value="1"><output id="vel-v">x1.00</output></div></div>
+      <div class="grupo" style="flex:1;min-width:220px"><label for="tiempo">Linea de tiempo</label><div class="linea-tiempo"><input id="tiempo" type="range" min="0" max="1000" step="1" value="0"><output id="tiempo-v">0 %</output></div></div>
+      <div class="acciones"><button id="play">Pausa</button><button id="reinicio">Reinicio</button></div>
+    </div>
+  </footer>
+</div>
+
+<script>
+/*__MODELO__*/
+</script>
+<script>
+(function () {
+  "use strict";
+  const O = window.Orbitas;
+  const css = getComputedStyle(document.documentElement);
+  const C = {};
+  for (const k of ["fondo", "panel", "tinta", "tinta-2", "tenue", "rejilla", "naranja", "naranja-osc", "azul", "azul-osc"])
+    C[k] = css.getPropertyValue("--" + k).trim();
+  const F_MONO = css.getPropertyValue("--f-mono"), F_TIT = css.getPropertyValue("--f-titulo");
+  const NOMBRE = { mercurio: "Mercurio", venus: "Venus", tierra: "Tierra", marte: "Marte", jupiter: "Júpiter", saturno: "Saturno", urano: "Urano", neptuno: "Neptuno" };
+  const DESTINOS = ["marte", "jupiter", "saturno", "urano", "neptuno"];
+  const J2000 = Date.UTC(2000, 0, 1, 12);
+  const fechaAT = (y, m, d) => (Date.UTC(y, m - 1, d) - J2000) / 1000;
+  const tAFecha = (t) => new Date(J2000 + t * 1000).toISOString().slice(0, 10);
+  const $ = (id) => document.getElementById(id);
+  const mayus = (x) => Array.from(String(x)).map((c) => (c >= "\u0370" && c <= "\u03ff" ? c : c.toUpperCase())).join("");
+  const reducido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const S = {
+    modo: "mision", destino: "jupiter", rp: 10, lado: 1, anio: 2026, vel: 1, play: !reducido, pos: 0,
+    cam: { az: -0.95, el: 0.75, zoom: 1 }, L: null,
+    sis: { t: fechaAT(2026, 11, 8), L: 33, z: 1, fuente: "medio", tablas: {}, trayectorias: [] },
+    m: null,
+  };
+
+  // ------------------------------------------------------------ lienzos
+  function preparar(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth, h = cv.clientHeight || cv.height;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return [g, w, h];
+  }
+  const lienzo = $("lienzo"), zoomCv = $("zoom"), eneCv = $("energia");
+  zoomCv.style.height = "200px"; eneCv.style.height = "120px";
+
+  // ------------------------------------------------------------ camara 3D
+  function proyector(w, h, L) {
+    const { az, el, zoom } = S.cam;
+    const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+    const s = Math.min(w, h) / 2 / (L * 1.12) * zoom, D = 4 * L, cx = w / 2, cy = h / 2 + 8;
+    return (p) => {
+      const x1 = ca * p[0] - sa * p[1], y1 = sa * p[0] + ca * p[1];
+      const X = x1, Y = -(y1 * se + p[2] * ce), prof = y1 * ce - p[2] * se;
+      const f = D / (D + prof);
+      return [cx + X * f * s, cy + Y * f * s, prof];
+    };
+  }
+  let arrastre = null, pellizco = null;
+  lienzo.addEventListener("pointerdown", (e) => { arrastre = { x: e.clientX, y: e.clientY }; lienzo.setPointerCapture(e.pointerId); });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!arrastre || pellizco) return;
+    S.cam.az -= (e.clientX - arrastre.x) * 0.006;
+    S.cam.el = Math.max(0.03, Math.min(Math.PI / 2, S.cam.el + (e.clientY - arrastre.y) * 0.006));
+    arrastre = { x: e.clientX, y: e.clientY };
+  });
+  lienzo.addEventListener("pointerup", () => { arrastre = null; });
+  lienzo.addEventListener("wheel", (e) => { e.preventDefault(); S.cam.zoom = Math.max(0.3, Math.min(25, S.cam.zoom * Math.exp(-e.deltaY * 0.0012))); }, { passive: false });
+  lienzo.addEventListener("dblclick", () => { S.cam = { az: -0.95, el: 0.75, zoom: 1 }; S.L = null; });
+  lienzo.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pellizco = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
+  lienzo.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && pellizco) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      S.cam.zoom = Math.max(0.3, Math.min(25, S.cam.zoom * d / pellizco)); pellizco = d;
+    }
+  }, { passive: true });
+  lienzo.addEventListener("touchend", (e) => { if (e.touches.length < 2) pellizco = null; });
+
+  // ------------------------------------------------------------ dibujo
+  function trazo(g, pts, color, ancho, brillo, guion) {
+    if (pts.length < 2) return;
+    g.setLineDash(guion || []);
+    g.lineJoin = "round"; g.lineCap = "round";
+    const capas = brillo ? [[7, 0.035], [4, 0.07], [2.2, 0.14], [1, 1]] : [[1, 1]];
+    for (const [k, a] of capas) {
+      g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = ancho * k;
+      g.beginPath();
+      let pluma = false;
+      for (const p of pts) {
+        if (!p) { pluma = false; continue; }
+        if (!pluma) { g.moveTo(p[0], p[1]); pluma = true; } else g.lineTo(p[0], p[1]);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.setLineDash([]);
+  }
+  function punto(g, p, color, r, halo) {
+    if (halo) {
+      const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * 6);
+      gr.addColorStop(0, color); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.globalAlpha = 0.35; g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r * 6, 0, 7); g.fill(); g.globalAlpha = 1;
+    }
+    g.fillStyle = color; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill();
+  }
+  function texto(g, s, x, y, color, tam, alin, fuente) {
+    g.font = `${tam || 10}px ${fuente || F_MONO}`; g.fillStyle = color; g.textAlign = alin || "left"; g.textBaseline = "middle";
+    g.fillText(s, x, y);
+  }
+  function sol(g, P) {
+    const p = P([0, 0, 0]);
+    const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], 46);
+    gr.addColorStop(0, "rgba(226,112,46,0.55)"); gr.addColorStop(0.25, "rgba(226,112,46,0.15)"); gr.addColorStop(1, "rgba(226,112,46,0)");
+    g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], 46, 0, 7); g.fill();
+    punto(g, p, C.tinta, 3);
+  }
+  function anillos(g, P, radios, Rmarcas, etiquetas) {
+    const N = 180;
+    radios.forEach((r, k) => {
+      const pts = [];
+      for (let i = 0; i <= N; i++) { const a = i / N * 2 * Math.PI; pts.push(P([r * Math.cos(a), r * Math.sin(a), 0])); }
+      trazo(g, pts, C.rejilla, 1, false, [1, 3]);
+      if (etiquetas) { const q = P([r * Math.cos(-0.66), r * Math.sin(-0.66), 0]); texto(g, etiquetas[k], q[0] + 4, q[1], C.tenue, 9); }
+    });
+    for (let d = 0; d < 360; d += 5) {
+      const a = d * Math.PI / 180, l = d % 30 === 0 ? 0.035 : 0.015;
+      const p1 = P([Rmarcas * Math.cos(a), Rmarcas * Math.sin(a), 0]), p2 = P([Rmarcas * (1 + l) * Math.cos(a), Rmarcas * (1 + l) * Math.sin(a), 0]);
+      trazo(g, [p1, p2], d % 30 === 0 ? C["tinta-2"] : C.tenue, 1);
+      if (d % 30 === 0) { const q = P([Rmarcas * 1.08 * Math.cos(a), Rmarcas * 1.08 * Math.sin(a), 0]); texto(g, String(d).padStart(3, "0"), q[0], q[1], C.tenue, 8.5, "center"); }
+    }
+  }
+  function etiquetaPlaneta(g, p, s, color, k) {
+    const dy = (k % 2 ? 1 : -1) * (14 + 5 * (k % 3));
+    const izq = p[0] > g.canvas.clientWidth - 140, dx = izq ? -10 : 10;
+    g.strokeStyle = color; g.globalAlpha = 0.6; g.lineWidth = 0.6;
+    g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + dx, p[1] + dy); g.stroke(); g.globalAlpha = 1;
+    texto(g, s, p[0] + dx * 1.3, p[1] + dy, color, 9.5, izq ? "right" : "left");
+  }
+
+  // ------------------------------------------------------------ mision
+  function calcularMision() {
+    $("estado").className = "estado"; $("estado").textContent = "Calculando la trayectoria...";
+    setTimeout(() => {
+      try {
+        const s = O.sistemaSolar("ideal"), pd = s[S.destino];
+        const t0 = fechaAT(S.anio, 1, 1);
+        const dz = O.disenarHohmannSobrevuelo(s, "tierra", S.destino, S.rp * pd.radio, t0, S.lado);
+        const res = O.simular(s, dz.t0, dz.r0, dz.v0, dz.t0 + dz.h.t_vuelo + 8 * O.ANIO, { excluir: ["tierra"] });
+        const ent = res.de("entrada", S.destino)[0], sal = res.de("salida", S.destino)[0], per = res.de("periapsis", S.destino)[0];
+        const imp = res.de("impacto")[0];
+        // reproduccion: el reloj va 10 veces mas lento dentro de la esfera
+        const N = 1600, M = 20000, t = res.t, T0 = t[0], T1 = t[t.length - 1];
+        const tt = new Float64Array(M), acum = new Float64Array(M);
+        for (let i = 0; i < M; i++) {
+          tt[i] = T0 + (T1 - T0) * i / (M - 1);
+          const dentro = ent && tt[i] >= ent.t && tt[i] <= (sal ? sal.t : T1);
+          acum[i] = i ? acum[i - 1] + (dentro ? 10 : 1) * (tt[i] - tt[i - 1]) : 0;
+        }
+        const tc = new Float64Array(N);
+        let j = 0;
+        for (let i = 0; i < N; i++) { const obj = acum[M - 1] * i / (N - 1); while (j < M - 2 && acum[j + 1] < obj) j++; const f = (obj - acum[j]) / Math.max(acum[j + 1] - acum[j], 1e-9); tc[i] = tt[j] + f * (tt[j + 1] - tt[j]); }
+        let asin = null;
+        if (per) asin = O.asintotas(per.datos.r_vec, per.datos.v_vec, pd.mu);
+        S.m = { s, pd, dz, res, ent, sal, per, imp, tc, asin, rmax: Math.max(...res.r.map((r) => O.norm(r))) / O.UA };
+        S.pos = 0; S.L = null;
+        const est = $("estado");
+        if (imp) { est.className = "estado error"; est.textContent = "Impacto: el periapsis queda dentro del planeta. Sube rp."; }
+        else if (!ent) { est.className = "estado error"; est.textContent = "La nave no entro a la esfera de influencia."; }
+        else if (!dz.convergio) { est.className = "estado error"; est.textContent = `Apuntado aproximado: rp logrado ${(dz.rp / pd.radio).toFixed(2)} R.`; }
+        else est.textContent = `Salida ${tAFecha(dz.t0)} // ${res.t.length} muestras`;
+        construirEventos();
+      } catch (err) {
+        $("estado").className = "estado error"; $("estado").textContent = "No se pudo calcular: " + err.message;
+      }
+    }, 20);
+  }
+
+  function estadoEn(res, t) {
+    let lo = 0, hi = res.t.length - 1;
+    if (t <= res.t[0]) return { k: 1, r: res.r[0], v: res.v[0], e: res.energiaSol[0], marco: res.marco[0] };
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (res.t[m] <= t) lo = m; else hi = m; }
+    const f = (t - res.t[lo]) / Math.max(res.t[hi] - res.t[lo], 1e-9);
+    const mix = (a, b) => [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
+    return { k: hi, r: mix(res.r[lo], res.r[hi]), v: mix(res.v[lo], res.v[hi]),
+             e: res.energiaSol[lo] + f * (res.energiaSol[hi] - res.energiaSol[lo]), marco: res.marco[hi] };
+  }
+
+  function construirEventos() {
+    const m = S.m, ul = $("eventos"); ul.innerHTML = "";
+    if (!m) return;
+    const filas = [["Lanzamiento desde Tierra", m.dz.t0]];
+    if (m.ent) filas.push([`Entra a la esfera de ${NOMBRE[S.destino]}`, m.ent.t]);
+    if (m.per) filas.push([`Periapsis ${(m.per.datos.rp / m.pd.radio).toFixed(2)} R`, m.per.t]);
+    if (m.sal) filas.push(["Sale de la esfera", m.sal.t]);
+    if (m.imp) filas.push(["Impacto", m.imp.t]);
+    for (const [txt, t] of filas) {
+      const li = document.createElement("li"); li.dataset.t = t;
+      li.innerHTML = `<span>${txt}</span><span>${tAFecha(t)}</span>`;
+      ul.appendChild(li);
+    }
+  }
+
+  function dibujarMision(t) {
+    const m = S.m;
+    const [g, w, h] = preparar(lienzo);
+    g.clearRect(0, 0, w, h);
+    if (!m) return;
+    const res = m.res, est = estadoEn(res, t), aU = 1 / O.UA;
+    const x = est.r.map((c) => c * aU);
+    const lim = Math.min(Math.max(m.rmax, m.pd.a * aU) * 1.12, 40);
+    const objetivo = Math.min(Math.max(m.pd.a * aU * 1.12, Math.hypot(x[0], x[1]) * 1.25, 1.6), lim);
+    S.L = S.L == null ? objetivo : S.L + 0.06 * (objetivo - S.L);
+    const P = proyector(w, h, S.L);
+    const vis = O.ORDEN.filter((n) => O.PLANETAS[n].a < lim * 1.02);
+    anillos(g, P, vis.map((n) => O.PLANETAS[n].a), lim * 0.98);
+    // orbita del destino resaltada
+    const pts = []; const aD = m.pd.a * aU;
+    for (let i = 0; i <= 240; i++) { const a = i / 240 * 2 * Math.PI; pts.push(P([aD * Math.cos(a), aD * Math.sin(a), 0])); }
+    trazo(g, pts, C["naranja-osc"], 1, false, [2, 3]);
+    sol(g, P);
+    // ruta completa tenue, recorrida brillante
+    const todo = res.r.map((r) => P([r[0] * aU, r[1] * aU, r[2] * aU]));
+    trazo(g, todo, C.tenue, 0.8, false, [2, 4]);
+    const hecho = todo.slice(0, est.k); hecho.push(P(x));
+    trazo(g, hecho, C.tinta, 1.2, true);
+    const soi = hecho.map((p, i) => (i < est.k ? (res.marco[i] === S.destino ? p : null) : (est.marco === S.destino ? p : null)));
+    trazo(g, soi, C.naranja, 1.6, true);
+    // planetas
+    vis.forEach((n, k) => {
+      const R = m.s[n].estado(t)[0], p = P(R.map((c) => c * aU));
+      const color = n === S.destino ? C.naranja : n === "tierra" ? C.azul : C["tinta-2"];
+      punto(g, p, color, n === S.destino || n === "tierra" ? 3 : 2, n === S.destino);
+      if (n === "tierra" || n === S.destino || O.PLANETAS[n].a > 2)
+        etiquetaPlaneta(g, p, `ID ${O.PLANETAS[n].id} ${NOMBRE[n].toUpperCase()}`, color, k);
+    });
+    // nave
+    const pn = P(x);
+    punto(g, pn, C.tinta, 3.2, true);
+    g.strokeStyle = C.tinta; g.lineWidth = 0.8; g.beginPath(); g.arc(pn[0], pn[1], 9, 0, 7); g.stroke();
+    $("info-escena").textContent = `ENCUADRE ${(S.L / S.cam.zoom).toFixed(1)} UA // ECLIPTICA J2000`;
+    return est;
+  }
+
+  function dibujarZoom(t, est) {
+    const m = S.m, [g, w, h] = preparar(zoomCv);
+    g.fillStyle = C.panel; g.fillRect(0, 0, w, h);
+    if (!m) return;
+    const R = m.pd.radio, W = Math.max(S.rp * 6, 15), s = Math.min(w, h) / 2 / W, cx = w / 2, cy = h / 2;
+    const P = (q) => [cx + q[0] * s, cy - q[1] * s];
+    // rejilla
+    g.strokeStyle = C.rejilla; g.lineWidth = 1; g.setLineDash([1, 3]);
+    for (const r of [5, 10, 20, 40, 80]) if (r < W * 1.4) { g.beginPath(); g.arc(cx, cy, r * s, 0, 7); g.stroke(); }
+    g.setLineDash([]);
+    const res = m.res, idx = [];
+    for (let i = 0; i < res.t.length; i++) if (res.marco[i] === S.destino) idx.push(i);
+    const rel = idx.map((i) => { const Rp = m.pd.estado(res.t[i])[0]; return [(res.r[i][0] - Rp[0]) / R, (res.r[i][1] - Rp[1]) / R]; });
+    trazo(g, rel.map(P), C.tenue, 0.8, false, [2, 3]);
+    if (m.asin) {
+      const d = m.asin.map((v) => { const n = Math.hypot(v[0], v[1]); return [v[0] / n, v[1] / n]; });
+      g.setLineDash([4, 3]); g.strokeStyle = C["tinta-2"]; g.lineWidth = 0.6;
+      for (const [k, dd] of d.entries()) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + dd[0] * W * 0.85 * s * (k ? 1 : -1), cy - dd[1] * W * 0.85 * s * (k ? 1 : -1)); g.stroke(); }
+      g.setLineDash([]);
+    }
+    const pasado = m.sal && t > m.sal.t, dentro = est && est.marco === S.destino;
+    if (pasado) trazo(g, rel.map(P), C.naranja, 1.3, true);
+    else if (dentro) {
+      const hechos = []; for (let j = 0; j < idx.length && res.t[idx[j]] <= t; j++) hechos.push(P(rel[j]));
+      const Rp = m.pd.estado(t)[0]; const q = P([(est.r[0] - Rp[0]) / R, (est.r[1] - Rp[1]) / R]); hechos.push(q);
+      trazo(g, hechos, C.naranja, 1.3, true);
+      punto(g, q, C.tinta, 2.6, true);
+    }
+    g.fillStyle = C["azul-osc"]; g.beginPath(); g.arc(cx, cy, Math.max(s, 2), 0, 7); g.fill();
+    g.strokeStyle = C.azul; g.lineWidth = 1; g.stroke();
+    const Rp = m.pd.estado(t)[0], dist = est ? O.norm(O.sub(est.r, Rp)) : 0;
+    texto(g, dentro ? "DENTRO DE LA ESFERA" : pasado ? "SOBREVUELO COMPLETO" : `EN RUTA // ${(dist / 1e6).toFixed(1)} MILLONES DE KM`, w / 2, h - 12, dentro ? C.naranja : C["tinta-2"], 9.5, "center");
+    if (m.ent) {
+      const sv = O.sobrevuelo(m.ent.datos.v_inf, m.per ? m.per.datos.rp : S.rp * R, m.pd.mu);
+      texto(g, `δ ${(sv.delta * 180 / Math.PI).toFixed(1)}°`, 10, 14, C.tinta, 10);
+      texto(g, `e ${sv.e.toFixed(3)}`, 10, 28, C["tinta-2"], 9.5);
+    }
+    $("info-zoom").textContent = `RADIOS DE ${NOMBRE[S.destino].toUpperCase()}`;
+  }
+
+  function dibujarEnergia(t) {
+    const m = S.m, [g, w, h] = preparar(eneCv);
+    g.fillStyle = C.panel; g.fillRect(0, 0, w, h);
+    if (!m) return;
+    const res = m.res, T0 = res.t[0], T1 = res.t[res.t.length - 1];
+    const ord = res.energiaSol.slice().sort((a, b) => a - b);
+    let lo = Math.min(ord[Math.floor(ord.length * 0.005)], 0), hi = Math.max(ord[Math.floor(ord.length * 0.995)], 0);
+    const pad = 0.15 * (hi - lo); lo -= pad; hi += pad;
+    const ml = 40, mr = 8, mt = 8, mb = 20;
+    const X = (tt) => ml + (tt - T0) / (T1 - T0) * (w - ml - mr), Y = (e) => mt + (hi - e) / (hi - lo) * (h - mt - mb);
+    g.strokeStyle = C.rejilla; g.lineWidth = 1; g.setLineDash([1, 3]);
+    const paso = (hi - lo) > 150 ? 50 : (hi - lo) > 60 ? 25 : 10;
+    for (let e = Math.ceil(lo / paso) * paso; e <= hi; e += paso) { g.beginPath(); g.moveTo(ml, Y(e)); g.lineTo(w - mr, Y(e)); g.stroke(); texto(g, String(e), ml - 5, Y(e), C["tinta-2"], 8.5, "right"); }
+    g.setLineDash([3, 3]); g.strokeStyle = C.tenue; g.beginPath(); g.moveTo(ml, Y(0)); g.lineTo(w - mr, Y(0)); g.stroke(); g.setLineDash([]);
+    const anios = (T1 - T0) / O.ANIO;
+    for (let a = 0; a <= anios; a += anios > 20 ? 10 : 2) texto(g, String(a), X(T0 + a * O.ANIO), h - 8, C["tinta-2"], 8.5, "center");
+    if (m.ent) { g.fillStyle = "rgba(226,112,46,0.08)"; g.fillRect(X(m.ent.t), mt, X(m.sal ? m.sal.t : T1) - X(m.ent.t), h - mt - mb); }
+    const todos = res.t.map((tt, i) => [X(tt), Y(Math.max(lo, Math.min(hi, res.energiaSol[i])))]);
+    trazo(g, todos, C["naranja-osc"], 1);
+    const est = estadoEn(res, t);
+    const hechos = todos.slice(0, est.k); hechos.push([X(t), Y(Math.max(lo, Math.min(hi, est.e)))]);
+    trazo(g, hechos, C.naranja, 1.2, true);
+    g.strokeStyle = C["tinta-2"]; g.lineWidth = 0.7; g.beginPath(); g.moveTo(X(t), mt); g.lineTo(X(t), h - mb); g.stroke();
+    punto(g, hechos[hechos.length - 1], C.tinta, 2.6);
+    texto(g, "km²/s²", 4, 10, C.tenue, 8);
+  }
+
+  function telemetria(filas) {
+    const dl = $("telemetria");
+    if (dl.children.length !== filas.length * 3) {
+      dl.innerHTML = "";
+      for (const f of filas) { dl.insertAdjacentHTML("beforeend", `<dt></dt><dd></dd><dd class="u"></dd>`); }
+    }
+    filas.forEach((f, i) => {
+      dl.children[3 * i].textContent = mayus(f[0]);
+      dl.children[3 * i + 1].textContent = f[1];
+      dl.children[3 * i + 1].className = f[3] || "";
+      dl.children[3 * i + 2].textContent = f[2] || "";
+    });
+  }
+
+  function cuadroMision(t, est) {
+    const m = S.m;
+    if (!m) return;
+    const Rp = m.pd.estado(t)[0];
+    const filas = [
+      ["Fecha", tAFecha(t), ""],
+      ["T +", ((t - m.dz.t0) / O.DIA).toFixed(1), "dias"],
+      ["Marco", est.marco === "sol" ? "SOL" : NOMBRE[est.marco].toUpperCase(), "", est.marco === "sol" ? "" : "naranja"],
+      ["|r| sol", (O.norm(est.r) / O.UA).toFixed(3), "UA"],
+      ["|v| sol", O.norm(est.v).toFixed(3), "km/s"],
+      ["ε sol", est.e.toFixed(2), "km²/s²"],
+      ["Dist. " + NOMBRE[S.destino], (O.norm(O.sub(est.r, Rp)) / 1e6).toFixed(1), "1e6 km"],
+    ];
+    if (m.ent) {
+      const sv = O.sobrevuelo(m.ent.datos.v_inf, m.per ? m.per.datos.rp : S.rp * m.pd.radio, m.pd.mu);
+      filas.push(["v∞", m.ent.datos.v_inf.toFixed(3), "km/s"], ["δ", (sv.delta * 180 / Math.PI).toFixed(2), "grados"],
+                 ["Δv del sobrevuelo", sv.dv.toFixed(3), "km/s", "naranja"]);
+      if (m.sal) filas.push(["Δε sol", (m.sal.datos.de_sol >= 0 ? "+" : "") + m.sal.datos.de_sol.toFixed(2), "km²/s²", "naranja"]);
+    }
+    telemetria(filas);
+    $("info-tel").textContent = m.ent && t >= m.ent.t && (!m.sal || t <= m.sal.t) ? "SOBREVUELO" : (m.sal && t > m.sal.t ? "NUEVA ORBITA" : "TRANSFERENCIA");
+    for (const li of $("eventos").children) li.classList.toggle("hecho", t >= +li.dataset.t);
+  }
+
+  // ------------------------------------------------------------ sistema solar
+  let orbitasMedias = null;
+  function orbitas() {
+    if (orbitasMedias) return orbitasMedias;
+    const s = O.sistemaSolar("medio"); orbitasMedias = {};
+    for (const n of O.ORDEN) {
+      const p = s[n], T = O.periodo(p.a, O.MU_SOL), pts = [];
+      for (let i = 0; i <= 360; i++) pts.push(p.estado(T * i / 360)[0].map((c) => c / O.UA));
+      orbitasMedias[n] = pts;
+    }
+    return orbitasMedias;
+  }
+  function sistemaActual() {
+    if (S.sis.fuente === "horizons") {
+      const s = O.sistemaSolar("medio");
+      for (const n of O.ORDEN) if (S.sis.tablas[n]) s[n] = O.planeta(n, "horizons", S.sis.tablas[n]);
+      return s;
+    }
+    return O.sistemaSolar("medio");
+  }
+  let sisCache = null;
+  function dibujarSistema(t) {
+    const [g, w, h] = preparar(lienzo);
+    g.clearRect(0, 0, w, h);
+    const L = S.sis.L, P0 = proyector(w, h, L), z = S.sis.z;
+    const P = (q) => P0([q[0], q[1], q[2] * z]);
+    const nombres = L < 5 ? O.ORDEN.slice(0, 4) : O.ORDEN;
+    anillos(g, P0, L < 5 ? [0.5, 1, 1.5, 2] : [1, 5, 10, 20, 30], L * 0.98, (L < 5 ? [0.5, 1, 1.5, 2] : [1, 5, 10, 20, 30]).map((r) => r + " UA"));
+    sol(g, P);
+    const orb = orbitas(), s = sisCache || (sisCache = sistemaActual());
+    nombres.forEach((n, k) => {
+      const color = n === "jupiter" ? C.naranja : n === "tierra" ? C.azul : C.tinta;
+      const pts = orb[n];
+      trazo(g, pts.map(P), color, 0.7, false); g.globalAlpha = 1;
+      const arriba = pts.map((q) => (q[2] >= 0 ? P(q) : null));
+      g.globalAlpha = 1; trazo(g, arriba, color, 0.9, true);
+      const R = s[n].estado(t)[0].map((c) => c / O.UA), p = P(R), base = P([R[0], R[1], 0]);
+      trazo(g, [base, p], color, 0.6, false, [1, 2]);
+      punto(g, p, color, n === "jupiter" ? 3 : 2.4, true);
+      if (L >= 5 && O.PLANETAS[n].a < 2) return;
+      etiquetaPlaneta(g, p, `ID ${O.PLANETAS[n].id} ${NOMBRE[n].toUpperCase()}`, color, k);
+    });
+    // trayectorias cargadas (misiones de Horizons)
+    for (const tr of S.sis.trayectorias) {
+      const pts = tr.r.map((q) => P(q.map((c) => c / O.UA)));
+      trazo(g, pts, C.naranja, 1.1, true);
+      if (t >= tr.t[0] && t <= tr.t[tr.t.length - 1]) {
+        const f = O.hermite(tr.t, tr.r, tr.v)(t)[0].map((c) => c / O.UA);
+        const p = P(f); punto(g, p, C.tinta, 3, true); etiquetaPlaneta(g, p, tr.nombre.toUpperCase(), C.naranja, 1);
+      }
+    }
+    $("info-escena").textContent = `${tAFecha(t)} // ${S.sis.fuente === "horizons" ? "JPL HORIZONS" : "ELEMENTOS MEDIOS J2000"} // Z x${z}`;
+    const filas = [["Fecha", tAFecha(t), ""], ["Planeta", "r UA // v km/s", ""]];
+    for (const n of O.ORDEN) {
+      const [R, V] = s[n].estado(t);
+      filas.push([NOMBRE[n], (O.norm(R) / O.UA).toFixed(3) + " // " + O.norm(V).toFixed(2).padStart(5), "", n === "jupiter" ? "naranja" : ""]);
+    }
+    filas.push(["Fuente", S.sis.fuente === "horizons" ? "HORIZONS (" + Object.keys(S.sis.tablas).length + ")" : "STANDISH", ""]);
+    telemetria(filas);
+    $("info-tel").textContent = "R // V HELIOCENTRICAS";
+  }
+
+  // ------------------------------------------------------------ CSV
+  function leerCSV(txt) {
+    const lineas = txt.trim().split(/\r?\n/), cab = lineas[0].split(",").map((x) => x.trim());
+    const ix = (k) => cab.indexOf(k);
+    const iJ = ix("jd_tdb"), c = ["x_km", "y_km", "z_km", "vx_kms", "vy_kms", "vz_kms"].map(ix);
+    if (iJ < 0 || c.some((v) => v < 0)) throw new Error("columnas esperadas: jd_tdb, x_km ... vz_kms");
+    const t = [], r = [], v = [];
+    for (const l of lineas.slice(1)) {
+      const f = l.split(","); if (f.length < cab.length) continue;
+      t.push((parseFloat(f[iJ]) - 2451545.0) * O.DIA);
+      r.push([+f[c[0]], +f[c[1]], +f[c[2]]]); v.push([+f[c[3]], +f[c[4]], +f[c[5]]]);
+    }
+    return { t, r, v };
+  }
+  async function cargar(archivos) {
+    const nota = $("nota-datos"), hechos = [];
+    for (const a of archivos) {
+      try {
+        const d = leerCSV(await a.text());
+        let m = a.name.match(/^vectores_([a-z]+)\.csv$/i);
+        if (m && O.PLANETAS[m[1].toLowerCase()]) { S.sis.tablas[m[1].toLowerCase()] = d; hechos.push(m[1]); continue; }
+        m = a.name.match(/^mision_(.+)_helio\.csv$/i);
+        if (m && !/_planeta_helio\.csv$/i.test(a.name)) { S.sis.trayectorias.push(Object.assign(d, { nombre: m[1] })); hechos.push(m[1]); continue; }
+        hechos.push(a.name + " (nombre no reconocido)");
+      } catch (e) { hechos.push(a.name + ": " + e.message); }
+    }
+    if (Object.keys(S.sis.tablas).length) {
+      S.sis.fuente = "horizons"; sisCache = null;
+      const ts = Object.values(S.sis.tablas).map((d) => d.t);
+      S.sis.rango = [Math.max(...ts.map((x) => x[0])), Math.min(...ts.map((x) => x[x.length - 1]))];
+      S.sis.t = S.sis.rango[0];
+    } else if (S.sis.trayectorias.length) {
+      const tr = S.sis.trayectorias[S.sis.trayectorias.length - 1];
+      S.sis.rango = [tr.t[0], tr.t[tr.t.length - 1]]; S.sis.t = tr.t[0];
+    }
+    nota.textContent = "Cargado: " + hechos.join(", ") + ".";
+  }
+  $("csv").addEventListener("change", (e) => cargar(e.target.files));
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files.length) { cambiarModo("sistema"); cargar(e.dataTransfer.files); } });
+  $("usar-medios").addEventListener("click", () => { S.sis.fuente = "medio"; S.sis.tablas = {}; S.sis.trayectorias = []; S.sis.rango = null; sisCache = null; $("nota-datos").textContent = "Usando elementos medios J2000 (aproximados)."; });
+
+  // ------------------------------------------------------------ mandos
+  const destinos = $("destinos");
+  for (const d of DESTINOS) {
+    const b = document.createElement("button"); b.textContent = NOMBRE[d]; b.setAttribute("aria-pressed", d === S.destino);
+    b.addEventListener("click", () => { S.destino = d; for (const x of destinos.children) x.setAttribute("aria-pressed", x === b); calcularMision(); });
+    destinos.appendChild(b);
+  }
+  const enlazar = (id, fmt, cb) => { const el = $(id), out = $(id + "-v"); const f = () => { out.textContent = fmt(+el.value); cb(+el.value); }; el.addEventListener("input", f); f(); };
+  enlazar("rp", (v) => v.toFixed(1) + " R", (v) => { S.rp = v; });
+  enlazar("anio", (v) => String(v), (v) => { S.anio = v; });
+  enlazar("vel", (v) => "x" + v.toFixed(2), (v) => { S.vel = v; });
+  enlazar("zexa", (v) => "x" + v, (v) => { S.sis.z = v; });
+  $("rp").addEventListener("change", calcularMision);
+  $("anio").addEventListener("change", calcularMision);
+  $("simular").addEventListener("click", calcularMision);
+  const lado = (v) => { S.lado = v; $("lado-fuera").setAttribute("aria-pressed", v > 0); $("lado-dentro").setAttribute("aria-pressed", v < 0); calcularMision(); };
+  $("lado-fuera").addEventListener("click", () => lado(1));
+  $("lado-dentro").addEventListener("click", () => lado(-1));
+  const enc = (L) => { S.sis.L = L; $("enc-int").setAttribute("aria-pressed", L < 5); $("enc-ext").setAttribute("aria-pressed", L >= 5); };
+  $("enc-int").addEventListener("click", () => enc(2.2));
+  $("enc-ext").addEventListener("click", () => enc(33));
+  const actualizarPlay = () => { $("play").textContent = S.play ? "Pausa" : "Play"; };
+  $("play").addEventListener("click", () => { S.play = !S.play; actualizarPlay(); });
+  $("reinicio").addEventListener("click", () => { S.pos = 0; S.L = null; if (S.sis.rango) S.sis.t = S.sis.rango[0]; });
+  $("tiempo").addEventListener("input", (e) => {
+    const f = +e.target.value / 1000;
+    if (S.modo === "mision" && S.m) { S.pos = f * (S.m.tc.length - 1); }
+    else { const [a, b] = S.sis.rango || [fechaAT(2020, 1, 1), fechaAT(2060, 1, 1)]; S.sis.t = a + f * (b - a); }
+  });
+  function cambiarModo(m) {
+    S.modo = m; $("app").dataset.modo = m;
+    $("tab-mision").setAttribute("aria-pressed", m === "mision"); $("tab-sistema").setAttribute("aria-pressed", m === "sistema");
+    $("tit-escena").textContent = m === "mision" ? "VISTA HELIOCENTRICA // MISION" : "SISTEMA SOLAR";
+    $("telemetria").innerHTML = "";
+  }
+  $("tab-mision").addEventListener("click", () => cambiarModo("mision"));
+  $("tab-sistema").addEventListener("click", () => cambiarModo("sistema"));
+  actualizarPlay();
+
+  // ------------------------------------------------------------ bucle
+  let previo = performance.now();
+  function bucle(ahora) {
+    const dt = Math.min((ahora - previo) / 1000, 0.1); previo = ahora;
+    if (S.modo === "mision") {
+      if (S.m) {
+        const N = S.m.tc.length;
+        if (S.play) { S.pos += S.vel * dt * 60; if (S.pos >= N) { S.pos = 0; S.L = null; } }
+        const t = S.m.tc[Math.min(N - 1, Math.floor(S.pos))];
+        const est = dibujarMision(t);
+        dibujarZoom(t, est); dibujarEnergia(t); cuadroMision(t, est);
+        $("tiempo").value = Math.round(S.pos / (N - 1) * 1000);
+        $("tiempo-v").textContent = (S.pos / (N - 1) * 100).toFixed(0) + " %";
+      }
+    } else {
+      const [a, b] = S.sis.rango || [fechaAT(2020, 1, 1), fechaAT(2060, 1, 1)];
+      if (S.play) { S.sis.t += S.vel * dt * 20 * O.DIA; if (S.sis.t > b) S.sis.t = a; }
+      dibujarSistema(S.sis.t);
+      $("tiempo").value = Math.round((S.sis.t - a) / (b - a) * 1000);
+      $("tiempo-v").textContent = tAFecha(S.sis.t);
+    }
+    requestAnimationFrame(bucle);
+  }
+  calcularMision();
+  requestAnimationFrame(bucle);
+})();
+</script>
